@@ -102,7 +102,7 @@ class BaseStartupSkill(ParentMixin["BaseMachineryItem"], BaseSkillContinuous):
         # this skill is important for the machine/component to function correctly,
         # so halt the machine/component if this skill is halted
         await self.parent.halt_components()
-        await self.parent.halt_skills()
+        await self.parent.halt_skills([skill for skill in self.parent.skill_set if skill is not self])
 
     @override
     async def _get_definition(self) -> UaObjectDefinition:
