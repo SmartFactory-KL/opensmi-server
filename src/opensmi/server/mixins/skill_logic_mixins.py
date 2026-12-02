@@ -81,6 +81,8 @@ class _SkillLogicMixin(AbstractSkill, AbstractUaLogger):
             states=SkillState,
             initial=SkillState.HALTED,
             write_func=self._write_current_state,
+            # a Start whose conditions wait, e.g. a custom start condition, must not override a Halt that came meanwhile
+            drop_if_state_changed=("start",),
         )
         """Skill Finite State Machine."""
         self._add_transitions()
