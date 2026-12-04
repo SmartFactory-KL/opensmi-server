@@ -9,9 +9,9 @@ from asyncua import ua
 from opensmi.core import SkillState
 from typing_extensions import override
 
-from opensmi.server import BaseMachine, BaseSkillContinuous, SkillSet
+from opensmi.server import BaseComponent, BaseMachine, BaseMachineryItem, BaseSkillContinuous, SkillSet
 from opensmi.server.base_startup_skill import BaseStartupSkill
-from opensmi.server.mixins import SkillSetMixin
+from opensmi.server.mixins import NotificationForwarderMixin, ParentMixin, SkillSetMixin
 
 
 class _StartupSkill(BaseStartupSkill):
@@ -52,6 +52,27 @@ class _TestMachine(
         )
 
 
+class _TestComponent(
+    SkillSetMixin[_SkillSet],
+    ParentMixin[BaseMachineryItem],
+    NotificationForwarderMixin,
+    BaseComponent,
+):
+    __test__ = False
+
+    async def _init(self) -> None:
+        await super()._init()
+
+        await self.add_skill(_ContinuousSkill(name="ContinuousSkill"))
+        await self.add_skill(_StartupSkill())
+
+    async def _write_identification(self) -> None:
+        await self.identification.SerialNumber.write("component-1")
+        await self.identification.Manufacturer.write(
+            ua.LocalizedText("Technologie-Initiative SmartFactory KL e. V.", "de-DE")
+        )
+
+
 @pytest.mark.asyncio
 async def test_halting_startup_skill_does_not_wait_for_itself(server) -> None:
     machine = _TestMachine()
@@ -70,6 +91,33 @@ async def test_halting_startup_skill_does_not_wait_for_itself(server) -> None:
         await continuous_skill.wait_for_state(SkillState.RUNNING)
 
         await startup_skill.halt()
-        async with asyncio.timeout(5):  # in 0.4.1, the halting handler waited 60 s for the StartupSkill itself
+        async with asyncio.timeout(5):  # a handler that also halts its own skill waits the 60 s halt timeout
             await startup_skill.wait_for_state(SkillState.HALTED)
         assert continuous_skill.current_state == SkillState.HALTED
+
+
+@pytest.mark.asyncio
+async def test_halting_startup_skill_halts_component_with_startup_skill(server) -> None:
+    machine = _TestMachine()
+
+    async with server:
+        await server.add_machine(machine)
+        component = await machine.add_component(_TestComponent(name="Component"))
+        startup_skill = machine.skill_set.StartupSkill
+        component_startup_skill = component.skill_set.StartupSkill
+        component_continuous_skill = component.skill_set.ContinuousSkill
+        await server.start(blocking=False)
+
+        await startup_skill.reset()
+        await startup_skill.wait_for_state(SkillState.READY)
+        await startup_skill.start()  # its starting handler resets the component, which starts its StartupSkill
+        await startup_skill.wait_for_state(SkillState.RUNNING)
+        await component_startup_skill.wait_for_state(SkillState.RUNNING)
+        await component_continuous_skill.start()
+        await component_continuous_skill.wait_for_state(SkillState.RUNNING)
+
+        await startup_skill.halt()
+        async with asyncio.timeout(5):  # each StartupSkill that also halts itself adds the 60 s halt timeout
+            await startup_skill.wait_for_state(SkillState.HALTED)
+        assert component_startup_skill.current_state == SkillState.HALTED
+        assert component_continuous_skill.current_state == SkillState.HALTED
