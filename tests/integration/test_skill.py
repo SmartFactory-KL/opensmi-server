@@ -107,7 +107,7 @@ async def test_skill_basic_interaction_via_asyncua_client(server) -> None:
             with pytest.raises(BadUserAccessDenied):  # TODO(CaHa): should be BadRequiresLock
                 await client_skill_param_x.write_value(5)
 
-            await client_lock_node.call_method("2:InitLock")
+            await client_lock_node.call_method("2:InitLock", "test")
             assert machine.lock.locking_user
             assert machine.lock.locking_user.name == "operator"
 

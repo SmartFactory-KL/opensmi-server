@@ -18,7 +18,7 @@ async def test_deny_visitor_locking(machine) -> None:
 
         # try every method of Lock
         with pytest.raises(BadUserAccessDenied):
-            await client_lock_node.call_method("2:InitLock")
+            await client_lock_node.call_method("2:InitLock", "test")
         with pytest.raises(BadUserAccessDenied):
             await client_lock_node.call_method("2:ExitLock")
         with pytest.raises(BadUserAccessDenied):
@@ -35,7 +35,7 @@ async def test_operator_locking(machine) -> None:
 
         client_lock_node = client.get_node(machine.lock.ua_node.nodeid)
 
-        await client_lock_node.call_method("2:InitLock")
+        await client_lock_node.call_method("2:InitLock", "test")
         assert machine.lock.locking_user
         assert machine.lock.locking_user.name == "operator"
 
@@ -51,7 +51,7 @@ async def test_auto_unlock(machine) -> None:
         assert not machine.lock.locking_user
         assert len(machine.server.access_control.sessions) == 1
 
-        await client.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+        await client.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
         assert machine.lock.locking_user
         assert machine.lock.locking_user.name == "operator"
 
@@ -70,7 +70,7 @@ async def test_operator_can_break_orchestrator_owned_lock(machine) -> None:
     ) as client_orchestrator:
         assert not machine.lock.locking_user
 
-        await client_orchestrator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+        await client_orchestrator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
         assert machine.lock.locking_user
         assert machine.lock.locking_user.name == "orchestrator"
 
@@ -78,7 +78,7 @@ async def test_operator_can_break_orchestrator_owned_lock(machine) -> None:
             url=f"opc.tcp://operator:operator@localhost:{machine.server.ua_server.bserver.port}"
         ) as client_operator:
             with pytest.raises(BadLocked):
-                await client_operator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+                await client_operator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
 
             # kick orchestrator out
             await client_operator.get_node(machine.lock.ua_node.nodeid).call_method("2:BreakLock")
@@ -91,7 +91,7 @@ async def test_orchestrator_cannot_break_operator_owned_lock(machine) -> None:
         url=f"opc.tcp://operator:operator@localhost:{machine.server.ua_server.bserver.port}"
     ) as client_operator:
         assert not machine.lock.locking_user
-        await client_operator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+        await client_operator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
         assert machine.lock.locking_user
         assert machine.lock.locking_user.name == "operator"
 
@@ -99,7 +99,7 @@ async def test_orchestrator_cannot_break_operator_owned_lock(machine) -> None:
             url=f"opc.tcp://orchestrator:orchestrator@localhost:{machine.server.ua_server.bserver.port}"
         ) as client_orchestrator:
             with pytest.raises(BadLocked):
-                await client_orchestrator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+                await client_orchestrator.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
             with pytest.raises(BadUserAccessDenied):
                 await client_orchestrator.get_node(machine.lock.ua_node.nodeid).call_method("2:BreakLock")
 
@@ -111,7 +111,7 @@ async def test_lock_timeout(machine) -> None:
     async with client:
         assert not machine.lock.locking_user
 
-        await client.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+        await client.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
         assert machine.lock.locking_user
         assert machine.lock.locking_user.name == "operator"
 
@@ -128,7 +128,7 @@ async def test_lock_renew(machine) -> None:
         assert not machine.lock.locking_user
         assert machine.lock.remaining_lock_time_ms == 0
 
-        await client.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock")
+        await client.get_node(machine.lock.ua_node.nodeid).call_method("2:InitLock", "test")
         assert machine.lock.locking_user
         assert machine.lock.locking_user.name == "operator"
 
