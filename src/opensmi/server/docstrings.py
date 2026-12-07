@@ -29,7 +29,7 @@ def _unwrap(paragraph: str) -> str:
     """Join the wrapped lines of a paragraph; a list item starts a new line."""
     lines: list[str] = []
     for line in paragraph.splitlines():
-        line = line.strip()  # noqa: PLW2901
+        line = line.strip()
         if not line:
             continue
         if lines and not _LIST_ITEM.match(line):
