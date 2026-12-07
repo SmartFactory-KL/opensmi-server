@@ -39,7 +39,7 @@ requires-python = ">=3.11"
 
 dependencies = [
     "OpenSMI-Core>=0.8.1,<0.9",
-    "asyncua>=2.0.1,<3", # OPC UA, main dep; has quite a few deps
+    "asyncua>=2.0.1,<2.2", # OPC UA, main dep; has quite a few deps; below 2.2 for now, see #13
     "transitions>=0.9.3, <0.10", # FSM; private hooks overridden in ua_fsm.py; TODO remove it
     "structlog>=26", # structured logging; has no deps
     "typing-extensions>=4.16.0", # backported type hints; already a dep of asyncua
