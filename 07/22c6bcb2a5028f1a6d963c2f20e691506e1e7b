@@ -1,0 +1,19 @@
+src/opensmi/server/docstrings.py
+  s_d066d8818e7518::t_33f5dc9491ff0a 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0722c6bcb2a5028f1a6d963c2f20e691506e1e7b",
+  "prompts": {},
+  "sessions": {
+    "s_d066d8818e7518": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e319901-3cfd-4147-8af3-3f9295889f6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carsten Harms <Carsten.Harms@dfki.de>"
+    }
+  }
+}
