@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+# SPDX-License-Identifier: CC0-1.0
+
+# LF in the repository and in every working copy, on Windows too, so that local tools see the files as CI does.
+* text=auto eol=lf
