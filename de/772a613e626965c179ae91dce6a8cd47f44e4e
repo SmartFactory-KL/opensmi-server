@@ -1,0 +1,58 @@
+examples/dummy/config.toml
+  s_fef79205026aae::t_2ca8f05777d87c 1-3
+docs/machinery_item.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+.github/workflows/api-docs.yml
+  s_fef79205026aae::t_2ca8f05777d87c 1-3
+README.md
+  s_fef79205026aae::t_bc216d3f7cbf18 1-5
+  s_fef79205026aae::t_1d3a20ae570086 203-204,206-210
+.gitignore
+  s_fef79205026aae::t_bc216d3f7cbf18 1-3
+examples/structures/README.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+pyproject.toml
+  s_fef79205026aae::t_bc216d3f7cbf18 1-3
+examples/dummy/startup_skill.py
+  s_fef79205026aae::t_2ca8f05777d87c 1,3-4
+  s_fef79205026aae::t_1d3a20ae570086 2
+.github/workflows/python-publish.yml
+  s_fef79205026aae::t_2ca8f05777d87c 1-3
+docs/events.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+MANIFEST.in
+  s_fef79205026aae::t_bc216d3f7cbf18 1-3
+docs/development.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+.pre-commit-config.yaml
+  s_fef79205026aae::t_bc216d3f7cbf18 1-3
+docs/variables.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+docs/migration.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+docs/methods.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+docs/skills.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+.github/workflows/checks.yml
+  s_fef79205026aae::t_2ca8f05777d87c 1-3,46
+  s_fef79205026aae::t_1d3a20ae570086 20,44-45
+docs/faq.md
+  s_fef79205026aae::t_2ca8f05777d87c 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de772a613e626965c179ae91dce6a8cd47f44e4e",
+  "prompts": {},
+  "sessions": {
+    "s_fef79205026aae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "218442e0-55d5-4906-9f2e-75a47e66bdf4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carsten Harms <Carsten.Harms@dfki.de>"
+    }
+  }
+}
