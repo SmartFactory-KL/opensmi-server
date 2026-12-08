@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+# SPDX-License-Identifier: CC0-1.0
+
 # Simple workflow for deploying static content to GitHub Pages
 name: Publish API doc to Pages
 

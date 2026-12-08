@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 # Events
 
 Machines, and components that have their own `Notification`, report messages as OPC UA events. Clients receive them by

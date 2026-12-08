@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 # Methods
 
 A Method is a self-contained OPC-UA operation exposed by a machinery item, structurally similar to

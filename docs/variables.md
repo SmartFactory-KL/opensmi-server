@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 # Variables
 
 Machinery items, skills and methods hold their values in `UaVariable`s inside the variable containers `ParameterSet`,

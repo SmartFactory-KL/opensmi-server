@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: CC0-1.0
+-->
+
 # Structures
 
 Shows structured values defined as dataclasses. The machine has two parameters: `CurrentWorkpiece`, a `Workpiece`

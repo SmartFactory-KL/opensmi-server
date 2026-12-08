@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+#
+# SPDX-License-Identifier: CC0-1.0
+
 from typing_extensions import override
 
 from opensmi.server import BaseSkillFinalResultData

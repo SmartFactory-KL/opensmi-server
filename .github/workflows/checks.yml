@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+# SPDX-License-Identifier: CC0-1.0
+
 name: Checks
 
 on:
@@ -14,7 +17,7 @@ permissions:
 
 jobs:
   lint:
-    name: Ruff and basedpyright
+    name: Ruff, basedpyright and REUSE
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -37,6 +40,9 @@ jobs:
 
       - name: basedpyright
         run: uv run basedpyright
+
+      - name: REUSE (license and copyright of every file)
+        run: uvx reuse lint
 
   docs:
     name: API docs build (no publishing)

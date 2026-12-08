@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 # Migration
 
 This guide helps you upgrade to the newest version of OpenSMI-Server. Sections are ordered newest first. If you skip

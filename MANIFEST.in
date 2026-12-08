@@ -1,2 +1,5 @@
+# SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+# SPDX-License-Identifier: CC0-1.0
+
 recursive-include pyuaadapter *.py *.xml *.avsc *.pickle
 recursive-exclude tests *

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 # Machinery Items
 
 A MachineryItem is the common abstraction behind both [Machines](#machines) and [Components](#components) — every node

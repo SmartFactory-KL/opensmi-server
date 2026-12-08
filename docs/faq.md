@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 # Frequently Asked Questions
 
 ## How can I fix the "Event loop is too busy" warning(s)?

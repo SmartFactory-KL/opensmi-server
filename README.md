@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+SPDX-License-Identifier: MIT
+-->
+
 ![OpenSMI Logo](https://smartfactory.de/wp-content/uploads/2026/09/Logo_OpenSMI.png)
 
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://smartfactory-kl.github.io/opensmi-server/)
@@ -195,10 +200,14 @@ Get more information of OpenSMI by reading our publications:
 
 ## License
 
-The library itself is licensed under the [MIT License](LICENSES/MIT.txt).
+The repository follows the [REUSE](https://reuse.software/) specification: every file states its copyright and
+license in its header.
 
-Example code contained in the [examples](examples) directory is dedicated to the public domain under
-the [CC0 1.0 Universal license](LICENSES/CC0-1.0.txt).
+| What | License | Copyright |
+|---|---|---|
+| The library, its tests and docs | [MIT](LICENSES/MIT.txt) | OpenSMI Contributors |
+| Example code in [examples](examples), dedicated to the public domain | [CC0 1.0](LICENSES/CC0-1.0.txt) | OpenSMI Contributors |
+| Configuration files, e.g. `.gitignore` and the GitHub workflows | [CC0 1.0](LICENSES/CC0-1.0.txt) | OpenSMI Contributors |
 
 ---
 

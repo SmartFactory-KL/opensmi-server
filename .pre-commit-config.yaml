@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 OpenSMI Contributors
+# SPDX-License-Identifier: CC0-1.0
+
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.3
