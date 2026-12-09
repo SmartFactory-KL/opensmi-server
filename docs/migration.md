@@ -8,9 +8,28 @@ SPDX-License-Identifier: MIT
 This guide helps you upgrade to the newest version of OpenSMI-Server. Sections are ordered newest first. If you skip
 versions, apply every section between your version and the newest one, oldest first.
 
+- [Unreleased](#unreleased)
 - [OpenSMI v0.3 -> v0.4](#opensmi-v03---v04)
 - [OpenSMI v0.2 -> v0.3](#opensmi-v02---v03)
 - [OpenSMI v0.1 -> v0.2](#opensmi-v01---v02)
+
+## Unreleased
+
+### StartupSkills state their parent with `ParentMixin`
+
+`BaseStartupSkill` no longer derives from `ParentMixin["BaseMachineryItem"]`, so a StartupSkill can declare the type
+of its machine or component, like any other skill:
+
+```python
+class MyStartupSkill(ParentMixin["MyComponent"], BaseStartupSkill): ...
+```
+
+Before, this failed with `TypeError: Cannot create a consistent method resolution order (MRO)`.
+
+- **Typing only:** a StartupSkill without `ParentMixin` that uses `self.parent` gets it untyped. Add
+  `ParentMixin[BaseMachineryItem]`, or the type of its parent, as the first base. Behavior is unchanged.
+- A class annotation such as `parent: MyMachine  # pyright: ignore[reportIncompatibleMethodOverride]` keeps working,
+  but `ParentMixin` also checks the parent at runtime.
 
 ## OpenSMI v0.3 -> v0.4
 

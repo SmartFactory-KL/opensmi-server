@@ -12,7 +12,6 @@ from opensmi.core.nodesets import SmartFactoryMachineSetNodeIds
 from typing_extensions import override
 
 from opensmi.server import BaseSkillContinuous
-from opensmi.server.mixins import ParentMixin
 from opensmi.server.ua_object import UaObjectDefinition
 
 if TYPE_CHECKING:
@@ -20,7 +19,7 @@ if TYPE_CHECKING:
     from opensmi.server.protocols import UserAuthorization
 
 
-class BaseStartupSkill(ParentMixin["BaseMachineryItem"], BaseSkillContinuous):
+class BaseStartupSkill(BaseSkillContinuous):
     """The base for every startup skill. Manges status and mode changes of the parent `BaseMachineryItem`.
 
     - Startup skill not running --> `MachineryItemState.OUT_OF_SERVICE` state
@@ -34,6 +33,14 @@ class BaseStartupSkill(ParentMixin["BaseMachineryItem"], BaseSkillContinuous):
     The default implementation resets all subcomponents and skills of the parent component when in state
     `SkillState.STARTING` and halts all when in state `SkillState.HALTING`.
     Override the corresponding ``_handle_*`` methods for custom behavior.
+
+    Like any skill, a startup skill states the type of its parent with `ParentMixin`, which comes first::
+
+        class MyStartupSkill(ParentMixin["MyComponent"], BaseStartupSkill):
+            async def _handle_running(self) -> None:
+                self.parent.do_component_things()  # typed as `MyComponent`
+
+    Without it, ``parent`` is untyped; this class itself only relies on the parent being a `BaseMachineryItem`.
     """
 
     NAME: Final[str] = "StartupSkill"
@@ -61,6 +68,15 @@ class BaseStartupSkill(ParentMixin["BaseMachineryItem"], BaseSkillContinuous):
                 self._handle_status_changes(), name=f"{self.name}_handle_status_changes"
             )
 
+    @property
+    def _parent_item(self) -> BaseMachineryItem:
+        """The machine or component this startup skill starts, whatever `ParentMixin` a subclass declares."""
+        from opensmi.server.base_machinery_item import BaseMachineryItem  # prevent circular import
+
+        parent = self.parent
+        assert isinstance(parent, BaseMachineryItem), f"Parent of {self!r} is no machinery item: {parent!r}"
+        return parent
+
     @override
     async def _condition_startup_completed(self, user: UserAuthorization) -> bool:
         """Return ``True``.
@@ -75,34 +91,34 @@ class BaseStartupSkill(ParentMixin["BaseMachineryItem"], BaseSkillContinuous):
             await asyncio.sleep(0.1)  # TODO(CaHa): Event based?
 
             if self.current_state != SkillState.RUNNING:
-                await self.parent.set_current_state(MachineryItemState.OUT_OF_SERVICE)
-                await self.parent.set_current_operation_mode(MachineryOperationMode.NONE)
+                await self._parent_item.set_current_state(MachineryItemState.OUT_OF_SERVICE)
+                await self._parent_item.set_current_operation_mode(MachineryOperationMode.NONE)
                 continue
             # else:
             # we only consider finite skills
             finite_skill_states: list[SkillState] = [
-                skill.current_state for skill in self.parent.skill_set if skill.is_finite
+                skill.current_state for skill in self._parent_item.skill_set if skill.is_finite
             ]
 
             # there is at least 1 finite skill running/suspended
             if finite_skill_states.count(SkillState.RUNNING) > 0 or finite_skill_states.count(SkillState.SUSPENDED) > 0:
-                await self.parent.set_current_state(MachineryItemState.EXECUTING)
-                await self.parent.set_current_operation_mode(MachineryOperationMode.PROCESSING)
+                await self._parent_item.set_current_state(MachineryItemState.EXECUTING)
+                await self._parent_item.set_current_operation_mode(MachineryOperationMode.PROCESSING)
             else:
-                await self.parent.set_current_state(MachineryItemState.NOT_EXECUTING)
-                await self.parent.set_current_operation_mode(MachineryOperationMode.SETUP)
+                await self._parent_item.set_current_state(MachineryItemState.NOT_EXECUTING)
+                await self._parent_item.set_current_operation_mode(MachineryOperationMode.SETUP)
 
     @override
     async def _handle_starting(self) -> None:
-        await self.parent.reset_components()
-        await self.parent.reset_skills()
+        await self._parent_item.reset_components()
+        await self._parent_item.reset_skills()
 
     @override
     async def _handle_halting(self) -> None:
         # this skill is important for the machine/component to function correctly,
         # so halt the machine/component if this skill is halted
-        await self.parent.halt_components()
-        await self.parent.halt_skills([skill for skill in self.parent.skill_set if skill is not self])
+        await self._parent_item.halt_components()
+        await self._parent_item.halt_skills([skill for skill in self._parent_item.skill_set if skill is not self])
 
     @override
     async def _get_definition(self) -> UaObjectDefinition:

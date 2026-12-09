@@ -4,12 +4,16 @@
 
 from typing_extensions import override
 
-from opensmi.server import BaseSkillFinalResultData
+from opensmi.server import BaseMachineryItem, BaseSkillFinalResultData
 from opensmi.server.base_startup_skill import BaseStartupSkill
-from opensmi.server.mixins import FinalResultDataMixin
+from opensmi.server.mixins import FinalResultDataMixin, ParentMixin
 
 
-class StartupSkill(BaseStartupSkill, FinalResultDataMixin[BaseSkillFinalResultData]):
+class StartupSkill(
+    ParentMixin[BaseMachineryItem],  # or the type of your machine or component
+    FinalResultDataMixin[BaseSkillFinalResultData],
+    BaseStartupSkill,
+):
     """Startup skill of the dummy machine, does nothing."""
 
     def __init__(self, **kwargs) -> None:

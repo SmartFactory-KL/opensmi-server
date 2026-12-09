@@ -61,6 +61,20 @@ allowed range.
 > When the **StartupSkill** halts, it halts all Skills it manages along with it — a single point of failure by design,
 so a fault anywhere under its supervision brings the whole item to a safe state together.
 
+A **StartupSkill** derives from `BaseStartupSkill` and, like any other skill, states the type of its parent with
+`ParentMixin`, which comes first:
+
+```python
+class GripperStartupSkill(ParentMixin["Gripper"], BaseStartupSkill):
+    async def _handle_running(self) -> None:
+        while True:
+            await self.parent.check_current_draw()  # typed as `Gripper`
+            await asyncio.sleep(1)
+```
+
+A parent of another type is rejected with `TypeError` when the skill is added. Without `ParentMixin`, `parent` is
+untyped.
+
 ---
 
 *This documentation was drafted with AI assistance (Claude, Anthropic) and reviewed/edited by the author before
