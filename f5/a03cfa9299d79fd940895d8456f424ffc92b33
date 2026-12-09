@@ -1,0 +1,27 @@
+examples/dummy/startup_skill.py
+  s_b774d4562e8062::t_1ae93734934ea4 3,5,8-12
+docs/machinery_item.md
+  s_b774d4562e8062::t_3697b8ece1f5c8 59-72
+tests/integration/test_startup_skill.py
+  s_b774d4562e8062::t_92fd72479520cb 124-205
+src/opensmi/server/base_startup_skill.py
+  s_b774d4562e8062::t_e3372430245ff4 22,36-43,71-79,94-95,100,105-106,108-109,113-114,120-121
+docs/migration.md
+  s_b774d4562e8062::t_fd7628043b5f1d 6,11-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f5a03cfa9299d79fd940895d8456f424ffc92b33",
+  "prompts": {},
+  "sessions": {
+    "s_b774d4562e8062": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d05d2b6-7a90-45b8-b4e5-6b700baa2be4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carsten Harms <Carsten.Harms@dfki.de>"
+    }
+  }
+}
