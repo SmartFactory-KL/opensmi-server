@@ -42,11 +42,15 @@ encoding. Asking again for a class that has one, or nesting it in another, gives
 one included, and creates nothing. Asking for it in another namespace, binding it to another DataType, or binding
 another class to its DataType, is refused with `TypeConflictError`.
 
-**Writes.** asyncua stores any ExtensionObject in a variable regardless of the variable's DataType, so a structure
-variable checks every write itself: a value that is not an instance of its class (or, for a list, not a list of
-them) is refused with ``BadTypeMismatch``. A ``write_check_callback`` of the variable runs after this check, never
-instead of it, so it always gets a value of the right class. ``None`` passes the check if the variable is
-``optional_ok``.
+**Writes.** asyncua stores any ExtensionObject in a variable regardless of the variable's DataType and does not check
+its fields, so a structure variable checks every write itself, also one from server code. A value that is not an
+instance of its class (or, for a list, not a list or tuple of them) is refused with ``BadTypeMismatch``, and so is
+a field of another type, also in a nested structure or in a list: a ``float`` field takes any real number, also an
+``int``, which is stored as it is; an integer field takes any integer; a ``bool`` is no number here; a ``str``
+field also takes ``None``; a list field takes a one-dimensional list or tuple. A number that does not fit the OPC
+UA type of its field, e.g. 70000 in a ``UInt16`` field, is refused with ``BadOutOfRange``. A ``write_check_callback``
+of the variable runs after this check, never instead of it, so it can rely on the types. ``None`` passes the check
+if the variable is ``optional_ok``, but a complex variable refuses it (see `UaVariable`).
 
 **Binding.** ``register_structure`` compares the class with the DataTypeDefinition of the existing DataType and
 refuses a class whose fields differ in name, order, type or array-ness with `TypeConflictError`.
@@ -64,8 +68,12 @@ Everything is reached through `Server` and `UaVariable`; the contents of this mo
 """
 
 import dataclasses
+import functools
+import numbers
+import struct
 import types
 import typing
+from collections.abc import Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Final, NamedTuple
 
@@ -118,6 +126,20 @@ _PLAIN: Final[dict[object, type]] = {
 }
 """Plain Python annotations and the ua class each stands for."""
 
+_FORMATS: Final[dict[object, str]] = {
+    ua.SByte: "b",
+    ua.Byte: "B",
+    ua.Int16: "h",
+    ua.UInt16: "H",
+    ua.Int32: "i",
+    ua.UInt32: "I",
+    ua.Int64: "q",
+    ua.UInt64: "Q",
+    ua.Float: "f",
+    ua.Double: "d",
+}
+"""The ``struct`` format of each number type: packing a value in it checks that the value fits the OPC UA type."""
+
 
 class _Field(NamedTuple):
     name: str
@@ -132,11 +154,17 @@ class _Field(NamedTuple):
 
 
 def _fields(cls: type) -> list[_Field]:
+    return list(_cached_fields(cls))
+
+
+@functools.cache
+def _cached_fields(cls: type) -> tuple[_Field, ...]:
+    # resolved once per class: typing.get_type_hints is slow, and the check of a structure value runs on every write
     if not (isinstance(cls, type) and dataclasses.is_dataclass(cls)):
         msg = f"{cls!r} is not a dataclass"
         raise TypeError(msg)
     hints = typing.get_type_hints(cls)
-    return [_Field(each.name, *_element(cls, each.name, hints[each.name])) for each in dataclasses.fields(cls)]
+    return tuple(_Field(each.name, *_element(cls, each.name, hints[each.name])) for each in dataclasses.fields(cls))
 
 
 def _use_ua_annotations(cls: type, fields: list[_Field]) -> None:
@@ -375,16 +403,87 @@ def _ua_field(each: _Field, namespace_index: int, known: dict[type, ua.NodeId]) 
 
 
 def _check_structure_value(cls: type, value: object, *, array: bool) -> None:
-    """Refuse a value that is not an instance of ``cls``, or with ``array`` not a list or tuple of them.
+    """Refuse a value that does not fit ``cls``, or with ``array`` a list or tuple of ``cls``, down to every field.
 
-    asyncua stores any ExtensionObject in a variable regardless of the variable's DataType, so `UaVariable` runs
-    this on every write of a structure variable, before its own ``write_check_callback``.
+    The rules are in the module docstring, under **Writes**. asyncua stores any ExtensionObject in a variable
+    regardless of the variable's DataType and does not check its fields, so `UaVariable` runs this on every write of
+    a structure variable, before its own ``write_check_callback``.
 
-    :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the value has another type.
+    :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the value or a field has another type, ``BadOutOfRange`` if
+        a number does not fit the OPC UA type of its field.
     """
-    if array:
-        if isinstance(value, (list, tuple)) and all(isinstance(each, cls) for each in value):
-            return
-    elif isinstance(value, cls):
+    if not array:
+        _check_instances(cls, (value,))
+    elif isinstance(value, (list, tuple)):
+        _check_instances(cls, value)
+    else:
+        raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+
+
+@functools.cache
+def _checked_fields(cls: type) -> tuple[_Field, ...] | None:
+    """Return the fields to check in a value of ``cls``, or ``None`` if a field has a type OpenSMI does not know.
+
+    OpenSMI cannot create a DataType for such a class, e.g. one with a ``datetime`` field, but a list variable with an
+    explicit ``ua_data_type`` may hold it, also nested in another class. A value of such a class is checked by its
+    class only.
+    """
+    try:
+        return _cached_fields(cls)
+    except TypeError:
+        return None
+
+
+def _check_instances(cls: type, values: Sequence[object]) -> None:
+    """Refuse ``values`` unless each is an instance of ``cls`` and every field has its type.
+
+    Field by field, not value by value: the values of one field in all of ``values`` are checked together, like the
+    values of a list field. For a long list of structures, this is far faster.
+    """
+    if not all(isinstance(each, cls) for each in values):
+        raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+    fields = _checked_fields(cls)
+    if fields is None:  # the class only, see _checked_fields
         return
-    raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+    for each in fields:
+        column = [getattr(value, each.name) for value in values]
+        if each.array:
+            if not all(isinstance(item, (list, tuple)) for item in column):
+                raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+            # the elements of all the lists together; a single list as it is, without a copy
+            column = column[0] if len(column) == 1 else [element for item in column for element in item]
+        if each.element in _SCALARS:
+            _check_scalars(each.element, column)
+        else:  # a nested structure, or a list of them
+            _check_instances(each.element, column)
+
+
+def _check_scalars(element: type, values: Sequence[object]) -> None:
+    """Refuse values that do not fit a field of the ua class ``element``.
+
+    The values of a list are checked together, which is far faster than one by one: first each type that occurs,
+    once, then the range of all numbers with one ``struct.pack``.
+    """
+    if not all(_fits(element, kind) for kind in {type(each) for each in values}):
+        raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+    number_format = _FORMATS.get(element)
+    if number_format is not None and values:
+        try:
+            struct.pack(f"<{len(values)}{number_format}", *values)
+        except (struct.error, OverflowError):
+            raise ua.UaStatusCodeError(StatusCodes.BadOutOfRange) from None
+
+
+def _fits(element: type, kind: type) -> bool:
+    """Whether a value of the class ``kind`` may be written to a field of the ua class ``element``."""
+    if issubclass(kind, bool):  # an int to Python, but no number here
+        return element is ua.Boolean
+    if element in (ua.Float, ua.Double):
+        return issubclass(kind, numbers.Real)  # numbers, not float and int: numpy numbers are fine too
+    if element in _FORMATS:
+        return issubclass(kind, numbers.Integral)
+    if element is ua.String:
+        return issubclass(kind, str) or kind is type(None)
+    if element is ua.ByteString:
+        return issubclass(kind, bytes)
+    return False

@@ -71,7 +71,9 @@ class Parameters(ParameterSet):
 
 Fields are `float`, `int`, `str`, `bool`, `bytes`, another dataclass, or a `list` of one of these. A list of dataclass
 instances is a variable too; if it starts empty, name the class with `variable_type`. Every write is checked: the
-variable accepts only an instance of its class (or a list of them) and refuses anything else with `BadTypeMismatch`.
+variable accepts only an instance of its class (or a list of them) in which every field has its type, by the rules
+under [Complex variables](#complex-variables). Anything else is refused with `BadTypeMismatch`, a number that does not
+fit the OPC UA type of its field with `BadOutOfRange`.
 
 A client needs no class of its own. asyncua's `Client.load_data_type_definitions()` builds one from the
 `DataTypeDefinition` the server publishes. The module docstring of `opensmi.server.structures` has the details, e.g.
@@ -112,14 +114,22 @@ The variable and its children always agree:
 - A write to the variable also writes all its children, and a write to a child also writes the variable and the
   structures on the way up. All of them get one `SourceTimestamp` and the status of the write.
 - A bad status (e.g. `BadNoCommunication`, see [Bad status](#bad-status)) has no value and is not checked. Written to
-  the variable or to any child, it reaches the variable and all its children, and none of them has a value.
-- Every write is checked once, by the variable that holds the whole structure, on the whole new structure. Its
-  `write_check_callback` therefore also sees writes to a child and can check rules across fields. A refused write
-  changes nothing. A `write_check_callback` only checks: it must not write any variable.
+  the variable or to any child, it reaches the variable and all its children, and none of them has a value. Without
+  a bad status, the variable has a value: `None` is refused, with `BadOutOfRange`, or with `BadTypeMismatch` if it is
+  `optional_ok`.
+- The value of every write is checked once, by the variable that holds the whole structure, on the whole new
+  structure, also a write from server code. Every field must have its type, also in nested structures and lists: a
+  list exactly where the field is one, never a list of lists; any real number, also an `int`, in a `float` field, but
+  no `bool`. A field of another type is refused with `BadTypeMismatch`, a number that does not fit the OPC UA type of
+  its field (e.g. 70000 in a `ua.UInt16` field) with `BadOutOfRange`. Then the `write_check_callback` runs; it
+  therefore also sees writes to a child, can rely on the types and can check rules across fields. Before all that, a
+  write to a child must have the child's type, as for any other variable: e.g. a Python `int` that a client sends
+  without a type (as Int64) to a `float` field is refused with `BadTypeMismatch`. A refused write changes nothing. A
+  `write_check_callback` only checks: it must not write any variable.
 - The children share the access of the variable: `writable`, `bypass_lock` and `minimum_access_level`, also after
   `set_writable()`. They have no `write_check_callback` of their own.
-- While the variable has a bad status, a write to a child is refused with that status, since there is no structure to
-  change. Write the whole structure first.
+- While the variable has a bad status, a write to a child that has the child's type (see above) is refused with that
+  status, since there is no structure to change. Write the whole structure first.
 
 ## Groups
 

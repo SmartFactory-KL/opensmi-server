@@ -222,11 +222,14 @@ class AccessControlAttributeService(AttributeService):
                     # one write at a time per complex variable: a leaf write merges into the parent's current value
                     async with ua_object.tree_lock:
                         try:
-                            value = ua_write_value.Value.Value.Value
+                            # the Variant, not only its value: a child of a complex variable checks its VariantType
+                            variant = ua_write_value.Value.Value
                             # a bad status has no value (asyncua stores null), so there is no value to check
                             status = ua_write_value.Value.StatusCode
                             if status is None or not status.is_bad():
-                                await ua_object.write_check(value)
+                                await ua_object.write_check(variant)
+                            # a complex variable: the children (or the parent) get their part in the same call
+                            write_values = await ua_object.sync_writes(ua_write_value)
                         except UaStatusCodeError as err:
                             result.append(ua.StatusCode(err.code))
                             continue
@@ -235,8 +238,6 @@ class AccessControlAttributeService(AttributeService):
                             result.append(ua.StatusCode(ua.UInt32(StatusCodes.BadOutOfRange)))
                             continue
 
-                        # a complex variable: the children (or the parent) get their part in the same call
-                        write_values = await ua_object.sync_writes(ua_write_value)
                         result_sync = await super().write(ua.WriteParameters(write_values), user)  # pyright: ignore[reportArgumentType]
                         result.append(next((code for code in result_sync if not code.is_good()), result_sync[0]))
                         continue
