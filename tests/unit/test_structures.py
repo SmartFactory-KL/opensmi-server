@@ -73,3 +73,50 @@ async def test_a_write_check_callback_does_not_replace_the_structure_check() -> 
 @pytest.mark.asyncio
 async def test_none_passes_the_structure_check_of_an_optional_variable() -> None:
     await UaVariable(initial_value=Point(), optional_ok=True).write_check(None)
+
+
+@dataclass
+class Measurement:
+    label: str = "sample"
+    count: ua.UInt16 = 0
+    value: float = 0.0
+    enabled: bool = True
+    data: bytes = b""
+    samples: list[float] = field(default_factory=list)
+
+
+@dataclass
+class Batch:
+    measurement: Measurement = field(default_factory=Measurement)
+    measurements: list[Measurement] = field(default_factory=list)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("value", "code"),
+    [
+        (Batch(Measurement(value="abc")), StatusCodes.BadTypeMismatch),
+        (Batch(Measurement(value=True)), StatusCodes.BadTypeMismatch),
+        (Batch(Measurement(count=True)), StatusCodes.BadTypeMismatch),
+        (Batch(Measurement(count=70000)), StatusCodes.BadOutOfRange),
+        (Batch(measurements=[Measurement(count=-1)]), StatusCodes.BadOutOfRange),
+        (Batch(measurements=[Measurement(samples=[1.0, "bad"])]), StatusCodes.BadTypeMismatch),
+        (Batch(Measurement(enabled=1)), StatusCodes.BadTypeMismatch),
+        (Batch(Measurement(data=bytearray())), StatusCodes.BadTypeMismatch),
+        (Batch(Measurement(samples=[[1.0]])), StatusCodes.BadTypeMismatch),
+    ],
+)
+async def test_nested_fields_are_checked_before_the_callback(value, code) -> None:
+    seen = []
+    variable = UaVariable(initial_value=Batch(), write_check_callback=seen.append)
+    with pytest.raises(ua.UaStatusCodeError) as refused:
+        await variable.write_check(value)
+    assert refused.value.code == code
+    assert seen == []
+
+
+@pytest.mark.asyncio
+async def test_integer_in_float_and_null_string_are_accepted() -> None:
+    value = Batch(Measurement(label=None, value=95), [Measurement(samples=[1, 2.5])])
+    await UaVariable(initial_value=Batch()).write_check(value)
+    assert type(value.measurement.value) is int

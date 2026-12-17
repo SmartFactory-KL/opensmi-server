@@ -14,6 +14,7 @@ from typing import Any, Generic
 
 from asyncua import ua
 from asyncua.common.node import Node
+from asyncua.ua.status_codes import StatusCodes
 from opensmi.core import Unit
 from opensmi.core.errors import NoValidValueReadError, OutOfRangeError
 from opensmi.core.lifecycle_mixin import lifecycle
@@ -365,7 +366,9 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
                 NodeId=node.ua_node.nodeid,
                 AttributeId=ua.attribute_ids.AttributeIds.Value,
                 Value=ua.DataValue(
-                    ua.Variant() if part is None else ua.Variant(part, node._initial_value.VariantType),  # noqa: SLF001
+                    ua.Variant()
+                    if status is not None and status.is_bad()
+                    else ua.Variant(part, node._initial_value.VariantType),  # noqa: SLF001, E501
                     StatusCode=write_value.Value.StatusCode,
                     SourceTimestamp=timestamp,  # pyright: ignore[reportArgumentType]
                 ),
@@ -549,14 +552,16 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         """
         self.logger.debug("write check", value=value)
 
+        if isinstance(value, ua.Variant):
+            if self._complex_parent is not None and value.VariantType != self._initial_value.VariantType:
+                raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+            value = value.Value
+
         if value is None and not self.optional_ok and self._initial_value_type is not str:
             msg = f"None is not a valid value for {self.path}!"
             raise OutOfRangeError(msg)
 
-        if isinstance(value, ua.Variant):
-            value = value.Value
-
-        # before the callback, which may then rely on the class; None was decided above
+        # Check the whole structure before invoking a callback that relies on its types.
         if self._structure is not None and value is not None:
             _check_structure_value(self._structure, value, array=self._structure_array)
 

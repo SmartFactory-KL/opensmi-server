@@ -15,6 +15,14 @@ versions, apply every section between your version and the newest one, oldest fi
 
 ## Unreleased
 
+### Structure writes validate field types and ranges
+
+Server and client writes to a structure now validate every field recursively before changing any node.
+Wrong field types return `BadTypeMismatch`, and numbers outside their OPC UA type's range return
+`BadOutOfRange`. A server-side integer remains accepted in a floating-point field without conversion.
+Client writes to a child must use its declared VariantType. Update server code that previously wrote
+values of the wrong type or outside the declared range.
+
 ### StartupSkills state their parent with `ParentMixin`
 
 `BaseStartupSkill` no longer derives from `ParentMixin["BaseMachineryItem"]`, so a StartupSkill can declare the type

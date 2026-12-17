@@ -222,7 +222,7 @@ class AccessControlAttributeService(AttributeService):
                     # one write at a time per complex variable: a leaf write merges into the parent's current value
                     async with ua_object.tree_lock:
                         try:
-                            value = ua_write_value.Value.Value.Value
+                            value = ua_write_value.Value.Value
                             # a bad status has no value (asyncua stores null), so there is no value to check
                             status = ua_write_value.Value.StatusCode
                             if status is None or not status.is_bad():
