@@ -42,11 +42,12 @@ encoding. Asking again for a class that has one, or nesting it in another, gives
 one included, and creates nothing. Asking for it in another namespace, binding it to another DataType, or binding
 another class to its DataType, is refused with `TypeConflictError`.
 
-**Writes.** asyncua stores any ExtensionObject in a variable regardless of the variable's DataType, so a structure
-variable checks every write itself: a value that is not an instance of its class (or, for a list, not a list of
-them) is refused with ``BadTypeMismatch``. A ``write_check_callback`` of the variable runs after this check, never
-instead of it, so it always gets a value of the right class. ``None`` passes the check if the variable is
-``optional_ok``.
+**Writes.** A structure variable checks its class and all fields recursively before updating any node.
+Wrong types return ``BadTypeMismatch`` and numbers outside the OPC UA type's range return ``BadOutOfRange``.
+Lists and tuples are checked as one-dimensional arrays. Numeric fields exclude booleans. Server-side integers
+are accepted in floating-point fields without conversion. Client writes to a child must use its declared
+VariantType. A ``write_check_callback`` runs after field validation. ``None`` is accepted for string fields
+and for an optional structure variable.
 
 **Binding.** ``register_structure`` compares the class with the DataTypeDefinition of the existing DataType and
 refuses a class whose fields differ in name, order, type or array-ness with `TypeConflictError`.
@@ -64,9 +65,12 @@ Everything is reached through `Server` and `UaVariable`; the contents of this mo
 """
 
 import dataclasses
+import numbers
+import struct
 import types
 import typing
 from enum import Enum
+from functools import cache
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from asyncua import ua
@@ -131,6 +135,7 @@ class _Field(NamedTuple):
         return _SCALARS.get(self.element, ua.VariantType.ExtensionObject)
 
 
+@cache
 def _fields(cls: type) -> list[_Field]:
     if not (isinstance(cls, type) and dataclasses.is_dataclass(cls)):
         msg = f"{cls!r} is not a dataclass"
@@ -374,17 +379,64 @@ def _ua_field(each: _Field, namespace_index: int, known: dict[type, ua.NodeId]) 
     )
 
 
-def _check_structure_value(cls: type, value: object, *, array: bool) -> None:
-    """Refuse a value that is not an instance of ``cls``, or with ``array`` not a list or tuple of them.
+_PACK_FORMAT: Final[dict[ua.VariantType, str]] = {
+    ua.VariantType.SByte: "b",
+    ua.VariantType.Byte: "B",
+    ua.VariantType.Int16: "h",
+    ua.VariantType.UInt16: "H",
+    ua.VariantType.Int32: "i",
+    ua.VariantType.UInt32: "I",
+    ua.VariantType.Int64: "q",
+    ua.VariantType.UInt64: "Q",
+    ua.VariantType.Float: "f",
+    ua.VariantType.Double: "d",
+}
 
-    asyncua stores any ExtensionObject in a variable regardless of the variable's DataType, so `UaVariable` runs
-    this on every write of a structure variable, before its own ``write_check_callback``.
 
-    :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the value has another type.
-    """
+def _valid_scalar_types(variant: ua.VariantType, types_seen: set[type]) -> bool:
+    if variant == ua.VariantType.Boolean:
+        return all(issubclass(t, bool) for t in types_seen)
+    if variant == ua.VariantType.String:
+        return all(issubclass(t, str) or t is type(None) for t in types_seen)
+    if variant == ua.VariantType.ByteString:
+        return all(issubclass(t, bytes) for t in types_seen)
+    numeric = numbers.Real if variant in (ua.VariantType.Float, ua.VariantType.Double) else numbers.Integral
+    return all(issubclass(t, numeric) and not issubclass(t, bool) for t in types_seen)
+
+
+def _check_field(element: type, value: object, *, array: bool) -> None:
+    """Validate a field before any node is changed."""
     if array:
-        if isinstance(value, (list, tuple)) and all(isinstance(each, cls) for each in value):
-            return
-    elif isinstance(value, cls):
+        if not isinstance(value, (list, tuple)):
+            raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+        values = value
+    else:
+        values = (value,)
+    variant = _SCALARS.get(element)
+    if variant is None:
+        for item in values:
+            _check_structure_value(element, item, array=False)
         return
-    raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+
+    # Check types in bulk for large numeric arrays.
+    if not _valid_scalar_types(variant, {type(item) for item in values}):
+        raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+    if variant in _PACK_FORMAT and values:
+        try:
+            struct.pack(f"<{len(values)}{_PACK_FORMAT[variant]}", *values)
+        except (OverflowError, struct.error, ValueError, TypeError) as err:
+            raise ua.UaStatusCodeError(StatusCodes.BadOutOfRange) from err
+
+
+def _check_structure_value(cls: type, value: object, *, array: bool) -> None:
+    """Validate the class and all fields of a structure, including nested structures."""
+    if array:
+        if not isinstance(value, (list, tuple)):
+            raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+        for item in value:
+            _check_structure_value(cls, item, array=False)
+        return
+    if not isinstance(value, cls):
+        raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+    for field in _fields(cls):
+        _check_field(field.element, getattr(value, field.name), array=field.array)

@@ -403,6 +403,53 @@ async def test_an_external_write_of_another_type_is_refused_with_its_status(empt
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", ["abc", [1.0], True])
+async def test_invalid_server_leaf_write_changes_no_node(empty_server, value) -> None:
+    current = (await empty_server.add_machine(PartMachine())).parameter_set.Current
+    before = await snapshot(current)
+    with pytest.raises(ua.UaStatusCodeError) as refused:
+        await current["Size"]["Length"].write(value)
+    assert refused.value.code == ua.StatusCodes.BadTypeMismatch
+    assert await snapshot(current) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "value",
+    [
+        make_part(size=Size(length="abc")),
+        make_part(size=Size(edge=Edge(radius=True))),
+        make_part(samples=[Sample(value="abc")]),
+    ],
+)
+async def test_invalid_structure_fields_change_no_node(empty_server, value) -> None:
+    current = (await empty_server.add_machine(PartMachine())).parameter_set.Current
+    before = await snapshot(current)
+    with pytest.raises(ua.UaStatusCodeError) as refused:
+        await current.write(value)
+    assert refused.value.code == ua.StatusCodes.BadTypeMismatch
+    assert await snapshot(current) == before
+
+
+@pytest.mark.asyncio
+async def test_server_accepts_integer_in_double_and_null_string(empty_server) -> None:
+    current = (await empty_server.add_machine(PartMachine())).parameter_set.Current
+    await current["Size"]["Length"].write(95)
+    assert await current["Size"]["Length"].read() == 95
+    await current.write(make_part(id=None))
+    assert await current["Id"].read() is None
+
+
+@pytest.mark.asyncio
+async def test_wrong_child_variant_is_rejected_even_when_parent_status_is_bad(empty_server) -> None:
+    current = (await empty_server.add_machine(PartMachine())).parameter_set.Current
+    await current.write_status(ua.StatusCodes.BadNoCommunication)
+    with pytest.raises(ua.UaStatusCodeError) as refused:
+        await current["Size"]["Length"].ua_node.write_value(ua.Variant(95, ua.VariantType.Int64))
+    assert refused.value.code == ua.StatusCodes.BadTypeMismatch
+
+
+@pytest.mark.asyncio
 async def test_children_inherit_the_access_of_the_parent(empty_server) -> None:
     parameters = (await empty_server.add_machine(PartMachine())).parameter_set
     current, fixed = parameters.Current, parameters.Fixed
