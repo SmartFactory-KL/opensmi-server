@@ -14,6 +14,7 @@ from typing import Any, Generic
 
 from asyncua import ua
 from asyncua.common.node import Node
+from asyncua.ua.status_codes import StatusCodes
 from opensmi.core import Unit
 from opensmi.core.errors import NoValidValueReadError, OutOfRangeError
 from opensmi.core.lifecycle_mixin import lifecycle
@@ -100,15 +101,20 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
     ``bypass_lock`` and ``minimum_access_level``; `set_writable` and `initial_value` on the parent reach them too.
     They have no ``write_check_callback`` of their own.
 
-    Parent and children always agree. Each write is checked once, at the parent: a write to the parent runs its
-    `write_check`, a write to a child runs the parent's `write_check` on the merged value, so a
-    ``write_check_callback`` always sees the whole structure. A refused write changes no node. After a passed
-    check, the written node, its ancestors and its descendants get their values in one call with one
-    ``SourceTimestamp`` and the status of the write. A bad status has no value and is not checked; written to any
-    node, it reaches every node of the complex variable. This holds for writes
-    through `write` and for external OPC UA writes; a write that bypasses the access control (for example one
-    to the node of a child with plain asyncua inside the server) leaves them out of step. A ``write_check_callback``
-    only checks and must not write any variable: a write to the same complex variable hangs.
+    Parent and children always agree. The value of each write is checked once, at the parent: a write to the parent runs
+    its `write_check`, a write to a child runs the parent's `write_check` on the merged value. There every field is
+    checked, also in nested structures and lists, for writes over OPC UA and from server code alike: a field of another
+    type is refused with ``BadTypeMismatch``, a number that does not fit the OPC UA type of its field with
+    ``BadOutOfRange``. Then the ``write_check_callback`` runs, so it always sees the whole structure and can rely on the
+    types. Before all that, a write to a child must have the child's VariantType, as for any other variable; another
+    VariantType is refused with ``BadTypeMismatch``. A refused write changes no node. After a passed check, the written
+    node, its ancestors and its descendants get their values in one call with one ``SourceTimestamp`` and the status of
+    the write. A bad status has no value and is not checked; written to any node, it reaches every node of the complex
+    variable. Without a bad status, a complex variable has a value: ``None`` is refused, with ``BadOutOfRange``, or with
+    ``BadTypeMismatch`` if the variable is ``optional_ok``. This holds for writes through `write` and for external OPC
+    UA writes; a write that bypasses the access control (for example one to the node of a child with plain asyncua
+    inside the server) leaves them out of step. A ``write_check_callback`` only checks and must not write any variable:
+    a write to the same complex variable hangs.
     """
 
     _initial_value_type: type[_VariableType]
@@ -324,6 +330,19 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
             node = parent
         return changes
 
+    def _check_variant_type(self, variant: ua.Variant) -> None:
+        """Refuse a write to a child whose VariantType is not the one the server writes to the child.
+
+        asyncua refuses another VariantType for the child itself, as for any variable, but the ancestors, written in
+        the same call, still take the merged value. So the child checks it before `_check_at_root` merges the value
+        into the structure; whether the value is a list where the field is one, and whether a number fits, the complex
+        variable checks there.
+
+        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if the VariantType differs.
+        """
+        if variant.VariantType != self._variant_type:
+            raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
+
     async def _check_at_root(self, value: object) -> None:
         """Check a write to a child once, at the root of its complex variable, on the merged value."""
         if self._complex_parent is not None:
@@ -343,15 +362,20 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         """Return ``write_value`` for this variable and the writes that bring the rest of its tree in step with it.
 
         All carry one ``SourceTimestamp`` and the ``StatusCode`` of ``write_value``. A bad status has no value and
-        reaches every node of the complex variable, also when it is written to a child. A variable that is not part
-        of a complex variable returns ``write_value``.
+        reaches every node of the complex variable, also when it is written to a child. Otherwise each node gets its
+        part with its own VariantType, also a ``None`` in a ``str`` field. A variable that is not part of a complex
+        variable returns ``write_value``.
+
+        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` for ``None`` with a good status to a variable with children:
+            asyncua takes no null for most of them, e.g. one of type Double, so the write would be half done.
         """
         if self._complex_parent is None and not self._children:
             return [write_value]
         value = write_value.Value.Value.Value
         timestamp = write_value.Value.SourceTimestamp or datetime.now(UTC)
         status = write_value.Value.StatusCode
-        if status is not None and status.is_bad():
+        bad = status is not None and status.is_bad()
+        if bad:
             # no value to merge: the whole complex variable, from its root down, gets the status and no value
             root = self
             while root._complex_parent is not None:
@@ -359,13 +383,16 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
             tree = [root, *(node for node, _ in root._changes_down(None))]  # noqa: SLF001
             changes = [(self, None), *((node, None) for node in tree if node is not self)]
         else:
+            if value is None and self._children:
+                raise ua.UaStatusCodeError(StatusCodes.BadTypeMismatch)
             changes = [*await self._changes_up(value), *self._changes_down(value)]
         write_values = [
             ua.WriteValue(
                 NodeId=node.ua_node.nodeid,
                 AttributeId=ua.attribute_ids.AttributeIds.Value,
                 Value=ua.DataValue(
-                    ua.Variant() if part is None else ua.Variant(part, node._initial_value.VariantType),  # noqa: SLF001
+                    # no type only with a bad status: a None in a str field must reach the child as a String
+                    ua.Variant() if bad else ua.Variant(part, node._variant_type),  # noqa: SLF001
                     StatusCode=write_value.Value.StatusCode,
                     SourceTimestamp=timestamp,  # pyright: ignore[reportArgumentType]
                 ),
@@ -400,6 +427,10 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         previous = self._initial_value
         value = ua.uatypes.get_default_value(self._initial_value.VariantType) if value is None else value
         self._initial_value, _ = _get_initial_value_and_type(value, self._initial_value_type)
+        # keep the VariantType of the node: the line above guesses Int64 for a plain int, also for an Int32 node. But
+        # not Variant, which asyncua gives a node with an abstract DataType such as Number: no plain value has it
+        if self._variant_type != ua.VariantType.Variant:
+            self._initial_value = ua.Variant(self._initial_value.Value, self._variant_type)
         self.logger.debug("Updated initial value", initial_value=self._initial_value, previous_value=previous)
         for child in self._children.values():  # a complex variable: each child resets to its part of the new value
             child.initial_value = getattr(value, child._field_name)  # noqa: SLF001
@@ -545,16 +576,25 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         Not called for a write with a bad status, which has no value: a data source can mark any variable as without
         a valid value, also one that is not ``optional_ok``.
 
+        A child of a complex variable given a ``ua.Variant`` (access control passes the Variant of a write) first
+        checks its VariantType, so another VariantType, also an untyped null, gets ``BadTypeMismatch`` before the value
+        reaches the complex variable. A structure variable checks every field.
+
         :raises OutOfRangeError: if ``value`` is not within the range of the variable.
+        :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if ``value`` or a field of a structure has another type,
+            ``BadOutOfRange`` if a number in a field does not fit its OPC UA type.
         """
+        variant = value if isinstance(value, ua.Variant) else None
+        if variant is not None:
+            value = variant.Value
         self.logger.debug("write check", value=value)
+
+        if variant is not None and self._complex_parent is not None:
+            self._check_variant_type(variant)
 
         if value is None and not self.optional_ok and self._initial_value_type is not str:
             msg = f"None is not a valid value for {self.path}!"
             raise OutOfRangeError(msg)
-
-        if isinstance(value, ua.Variant):
-            value = value.Value
 
         # before the callback, which may then rely on the class; None was decided above
         if self._structure is not None and value is not None:

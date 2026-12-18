@@ -31,6 +31,14 @@ Before, this failed with `TypeError: Cannot create a consistent method resolutio
 - A class annotation such as `parent: MyMachine  # pyright: ignore[reportIncompatibleMethodOverride]` keeps working,
   but `ParentMixin` also checks the parent at runtime.
 
+### Writes check every field of a structure
+
+A write to a complex variable, to one of its children or to a variable that holds a list of structures now checks
+every field of the new value, also a write from server code. Server code that writes a value of the wrong type, e.g.
+`"abc"` to a `float` field or `True` to a number field, now gets `BadTypeMismatch`, and a number that does not fit the
+OPC UA type of its field gets `BadOutOfRange`; the variable keeps its value. Before, such a write was accepted and
+could leave a structure that clients cannot read. An `int` in a `float` field is still accepted.
+
 ## OpenSMI v0.3 -> v0.4
 
 ### Dependencies

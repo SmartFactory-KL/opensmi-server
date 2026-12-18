@@ -164,6 +164,22 @@ def test_initial_value_setter_ua_variant(initial_value, new_value) -> None:
     assert var.initial_value == new_value
 
 
+@pytest.mark.parametrize("new_value", [6, ua.Variant(6, ua.VariantType.Int32)], ids=["plain int", "variant"])
+def test_a_new_initial_value_keeps_the_variant_type_of_the_node(new_value) -> None:
+    var = UaVariable(ua.Variant(5, ua.VariantType.Int32))
+    var.initial_value = new_value
+    assert var._initial_value.VariantType == ua.VariantType.Int32
+    assert var.initial_value == 6
+
+
+def test_a_new_initial_value_for_an_abstract_data_type_gets_the_variant_type_of_the_value() -> None:
+    # as _init_existing_variables() creates a variable for an existing node with the DataType Number
+    var = UaVariable(ua.Variant(1.5, ua.VariantType.Variant))
+    var.initial_value = 2.5
+    assert var._initial_value.VariantType == ua.VariantType.Double
+    assert var.initial_value == 2.5
+
+
 @pytest.mark.parametrize(
     ("initial_value", "wrong_type_value"),
     [
