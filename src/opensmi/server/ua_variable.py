@@ -149,7 +149,8 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         :param minimum_access_level: Minimum access level required to write to the variable (externally via OPC UA).
         :param writable: Whether the variable is writable externally or not. Always writable internally.
         :param historize: Whether to keep a history of past values of this variable.
-        :param bypass_lock: Whether the variable can be written to without ownership of corresponding lock.
+        :param bypass_lock: Whether the variable can be written to without ownership of corresponding lock. This only
+            waives holding the lock, not the minimum access level.
         :param variable_type: The Python type of the variable. Is only required if type cannot be determined from
             ``initial_value``, i.e. when ``None`` is provided.
         :param write_check_callback: (Optional) User-definable function that is called whenever a `write_check`

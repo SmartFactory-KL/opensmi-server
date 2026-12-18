@@ -15,6 +15,13 @@ versions, apply every section between your version and the newest one, oldest fi
 
 ## Unreleased
 
+### A minimum access level on a variable or frame applies to writes
+
+A `minimum_access_level` set on a variable or a frame now applies when a client writes it or, for a complex variable,
+one of its child variables, on top of the level of the lock. This also holds with `bypass_lock=True`, which only
+waives holding the lock. Before, only the level of the lock counted. If users below that level must write such an
+object, lower its `minimum_access_level`.
+
 ### StartupSkills state their parent with `ParentMixin`
 
 `BaseStartupSkill` no longer derives from `ParentMixin["BaseMachineryItem"]`, so a StartupSkill can declare the type

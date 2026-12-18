@@ -66,6 +66,7 @@ class CartesianFrame(UaObject):
         :param initial_base: Optional frame or a node ID of the base frame relative to which this frame is specified.
         :param minimum_access_level: Minimum write access level of the frame variable. Read access is always allowed.
         :param bypass_lock: Whether the frame variable can be written to without ownership of the corresponding lock.
+            This only waives holding the lock, not the minimum access level.
         """
         super().__init__(name=name, minimum_access_level=minimum_access_level, bypass_lock=bypass_lock, **kwargs)
         self._initial_pose: Pose = initial_pose

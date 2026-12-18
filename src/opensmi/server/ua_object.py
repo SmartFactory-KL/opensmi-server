@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, final
 
 from asyncua import ua
 from asyncua.common.node import Node
+from asyncua.crypto.permission_rules import UserRole
 from opensmi.core.base_ua_object import BaseUaObject
 from opensmi.core.lifecycle_mixin import LifecycleMixin
 from opensmi.core.protocols import NamespaceProvider
@@ -59,14 +60,15 @@ class UaObject(BaseUaObject["Server"], LifecycleMixin, ReprStrMixin, AbstractUaO
 
         :param name: Name of the UaObject. Must be a non-empty string or ``None`` to use the Python class name.
         :param minimum_access_level: Minimum access level of the UaObject (write/call). Read access is always allowed.
-        :param bypass_lock: Whether the variable can be written to without ownership of corresponding lock.
+        :param bypass_lock: Whether the variable can be written to without ownership of corresponding lock. This only
+            waives holding the lock, not the minimum access level.
         """
         super().__init__(name=name, server=server, parent=parent, **kwargs)
 
         self.minimum_access_level: int = 1 if minimum_access_level is None else int(minimum_access_level)
         """Minimum `User` access level required for write & method execution."""
         self.bypass_lock: bool = bypass_lock
-        """Whether `Lock` ownership can be bypassed."""
+        """Whether `Lock` ownership can be bypassed; the minimum access level still applies."""
 
     @abstractmethod
     async def _get_definition(self) -> UaObjectDefinition:
@@ -204,6 +206,10 @@ class UaObject(BaseUaObject["Server"], LifecycleMixin, ReprStrMixin, AbstractUaO
     def access_allowed(self, user: UserAuthorization, *, lock_required: bool | None = None) -> bool:
         if lock_required is None:
             lock_required = not self.bypass_lock
+
+        # the object's own level (e.g. of a variable or frame) counts on top of the lock's
+        if user.role != UserRole.Admin and user.current_access_level < self.minimum_access_level:
+            return False
 
         return self.lock.access_allowed(user, lock_required=lock_required)
 
