@@ -500,6 +500,36 @@ async def test_a_whole_structure_write_after_a_new_initial_value_keeps_every_nod
     assert await counter["Count"].read() == 7
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new", [6, ua.Variant(6, ua.VariantType.Int32)], ids=["plain int", "variant"])
+async def test_server_code_writes_and_resets_a_variable_after_a_new_initial_value(empty_server, new) -> None:
+    machine = await empty_server.add_machine(PartMachine())
+    plain = UaVariable(ua.Variant(5, ua.VariantType.Int32), name="Plain", writable=True, bypass_lock=True)
+    await machine.parameter_set.add(plain)
+    plain.initial_value = new
+
+    await plain.write(7)
+    assert await plain.read() == 7
+    await plain.reset()
+    assert await plain.read() == 6
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new", [6, ua.Variant(6, ua.VariantType.Int32)], ids=["plain int", "variant"])
+async def test_a_new_initial_value_before_the_node_exists_keeps_the_variant_type_of_the_variable(
+    empty_server, new
+) -> None:
+    machine = await empty_server.add_machine(PartMachine())
+    plain = UaVariable(ua.Variant(5, ua.VariantType.Int32), name="Plain", writable=True, bypass_lock=True)
+    plain.initial_value = new  # before the node exists, as in the __init__() of a skill
+
+    await machine.parameter_set.add(plain)
+
+    assert await plain.ua_node.read_data_type_as_variant_type() == ua.VariantType.Int32
+    assert (await plain.ua_node.read_data_value()).Value.VariantType == ua.VariantType.Int32
+    assert await plain.read() == 6
+
+
 @pytest.mark.parametrize(
     ("path", "value"),
     [
@@ -608,6 +638,25 @@ async def test_none_with_a_good_status_changes_no_node_of_an_optional_complex_va
         await unknown.ua_node.write_value(ua.DataValue(ua.Variant(None, ua.VariantType.ExtensionObject)))
 
     assert from_server_code.value.code == through_the_node.value.code == ua.StatusCodes.BadTypeMismatch
+    assert await snapshot(unknown) == before
+
+
+@pytest.mark.asyncio
+async def test_a_client_null_without_a_type_is_refused_for_its_node_only(empty_server) -> None:
+    parameters = (await empty_server.add_machine(PartMachine())).parameter_set
+    unknown, count = parameters.Unknown, parameters.Count
+    before = await snapshot(unknown)
+
+    async with Client(url(empty_server)) as client:
+        # what asyncua sends for write_value(None); the write to Count in the same request still counts
+        codes = await client.write_values(
+            [client.get_node(count.ua_node.nodeid), client.get_node(unknown.ua_node.nodeid)],
+            [ua.DataValue(ua.Variant(4, ua.VariantType.Int64)), ua.DataValue(ua.Variant())],
+            raise_on_partial_error=False,
+        )
+
+    assert [code.value for code in codes] == [ua.StatusCodes.Good, ua.StatusCodes.BadTypeMismatch]
+    assert await count.read() == 4
     assert await snapshot(unknown) == before
 
 
