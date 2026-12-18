@@ -411,6 +411,7 @@ async def test_an_external_write_of_another_type_is_refused_with_its_status(empt
         (("Id",), ua.Variant(4711)),
         (("Weights",), ua.Variant([1, 2])),
         (("Id",), ua.Variant()),
+        (("Size", "Length"), ua.Variant()),
         # the right VariantType, but an array for a scalar field, a scalar for a list field or a list of lists
         (("Size", "Length"), ua.Variant([1.0, 2.0], ua.VariantType.Double)),
         (("Weights",), ua.Variant(5.0, ua.VariantType.Double)),
@@ -423,6 +424,7 @@ async def test_an_external_write_of_another_type_is_refused_with_its_status(empt
         "int-to-a-string-child",
         "int-list",
         "null-to-a-string-child",
+        "null-to-a-number-child",
         "array-to-a-scalar-child",
         "scalar-to-a-list-child",
         "list-of-lists-to-a-list-child",

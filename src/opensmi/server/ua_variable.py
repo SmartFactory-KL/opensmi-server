@@ -576,8 +576,9 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
         Not called for a write with a bad status, which has no value: a data source can mark any variable as without
         a valid value, also one that is not ``optional_ok``.
 
-        A child of a complex variable given a ``ua.Variant`` (access control passes the Variant of a write) also
-        checks its VariantType, before the value reaches the complex variable. A structure variable checks every field.
+        A child of a complex variable given a ``ua.Variant`` (access control passes the Variant of a write) first
+        checks its VariantType, so another VariantType, also an untyped null, gets ``BadTypeMismatch`` before the value
+        reaches the complex variable. A structure variable checks every field.
 
         :raises OutOfRangeError: if ``value`` is not within the range of the variable.
         :raises ua.UaStatusCodeError: ``BadTypeMismatch`` if ``value`` or a field of a structure has another type,
@@ -588,12 +589,12 @@ class UaVariable(NotificationForwarderMixin, UaObject, Generic[_VariableType]):
             value = variant.Value
         self.logger.debug("write check", value=value)
 
+        if variant is not None and self._complex_parent is not None:
+            self._check_variant_type(variant)
+
         if value is None and not self.optional_ok and self._initial_value_type is not str:
             msg = f"None is not a valid value for {self.path}!"
             raise OutOfRangeError(msg)
-
-        if variant is not None and self._complex_parent is not None:
-            self._check_variant_type(variant)
 
         # before the callback, which may then rely on the class; None was decided above
         if self._structure is not None and value is not None:
