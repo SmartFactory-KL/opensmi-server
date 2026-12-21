@@ -60,8 +60,8 @@ class CompositeDummySkill(
         # define logic that is executed after entering the HALTING state
 
         await self._halt_running_called_skills()  # we need to halt every skill we called
-        # Note: This halts every running skill called by us, if you want to exclude certain skills,
-        # have to do it yourself!
+        # Note: This halts every skill called by us that is in Starting or Running, if you want to exclude certain
+        # skills, have to do it yourself!
 
     @override
     async def _handle_running(self):
