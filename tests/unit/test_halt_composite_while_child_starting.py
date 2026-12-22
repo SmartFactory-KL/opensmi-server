@@ -16,8 +16,11 @@ motor spinning up to speed.
    ``halt()`` on "PalletizeLayer" while "MoveTo" is in Starting.
 4. A continuous child, called with ``call_other_continuous_skill()``: ``halt()`` on the composite skill while the
    child is in Starting. A continuous skill has no Completed; unless it is halted, it stays in Running.
+5. Two children, called one after another: ``halt()`` on the composite skill while the second child is in Starting.
+   The first child has completed, and ``call_other_finite_skill()`` has reset it to Ready. The second child is halted.
+   What a Halt does with the first child, which is idle, is not part of this test.
 
-Up to v0.4.3, the four cases with the child in Starting failed: the child went on to Running, and a finite child on to
+Up to v0.4.3, the five cases with a child in Starting failed: the child went on to Running, and a finite child on to
 Completed. If a precondition does not hold, ``pytest.fail()`` ends the test.
 
 The tests run without a server; as in ``tests/unit/test_skill_logic_mixins.py``, mocks stand in for the OPC UA nodes.
@@ -266,3 +269,24 @@ async def test_halt_on_composite_halts_continuous_child_in_starting() -> None:
         if child.current_state != SkillState.HALTED:  # do not leave the child running
             await child.halt()
         await let_other_tasks_end()
+
+
+@pytest.mark.asyncio
+async def test_halt_on_composite_halts_second_child_in_starting() -> None:
+    """halt() on the composite skill while its first child is back in Ready and its second child is in Starting."""
+    first = FiniteCompositeTestSkill("First")
+    second = FiniteCompositeTestSkill("Second", starting_seconds=STARTING_SECONDS, running_seconds=RUNNING_SECONDS)
+    composite = FiniteCompositeTestSkill("Composite", children=[first, second])
+    await ready(first, second, composite)
+    await composite.start()
+    await reach(second, SkillState.STARTING)
+    if SkillState.COMPLETED not in written_states(first) or first.current_state != SkillState.READY:
+        pytest.fail(f"Precondition: First did not complete and return to Ready; it is in {first.current_state.name}.")
+    written_before_halt = len(written_states(second))
+
+    await composite.halt()
+    await reach(composite, SkillState.HALTED)
+    await settle(second)
+    await let_other_tasks_end()
+
+    assert_halted_child(second, written_before_halt)
