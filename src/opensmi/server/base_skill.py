@@ -262,7 +262,7 @@ class _BaseSkill(BaseCallable, AbstractSkill):
 
     async def _halt_running_called_skills(self):
         for skill in self._called_skills:
-            if skill.current_state == SkillState.RUNNING:
+            if skill.current_state in (SkillState.STARTING, SkillState.RUNNING):
                 try:
                     await skill.halt()
                 except (Exception, asyncio.CancelledError):
